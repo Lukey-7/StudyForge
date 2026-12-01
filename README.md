@@ -19,6 +19,12 @@
   <br><sub>The workspace. Sources on the left, the book in the middle (every paragraph lists the passages it came from, here from two different sources), and chat on the right.</sub>
 </p>
 
+## In numbers
+
+- **Retrieval:** six layers (dense + BM25, Reciprocal Rank Fusion, MMR, LLM rerank). On 33 labelled questions, Recall@1 went from 0.82 (dense only) to 1.00 and MRR@10 from 0.89 to 1.00. It's a small set, so read it as a comparison between layers, not a league table. Details in [Retrieval evaluation](#retrieval-evaluation).
+- **Grounding:** a second model call checked the book against its own citations: 37 of 39 paragraphs (95%) supported. It's a self-check, and labelled as one.
+- **Tests:** 185 (155 backend, 30 frontend), none of which need an API key. CI builds the production Docker image, boots it and hits `/health` on every push.
+
 ## What it does
 
 | | |
