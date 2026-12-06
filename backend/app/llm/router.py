@@ -1,4 +1,5 @@
-"""Primary/fallback LLM: try Gemini first; if it is down or out of quota, use OpenAI.
+"""Primary/fallback LLM: try each provider in order (e.g. Claude or Gemini first, then
+OpenAI); if one is down, out of quota or out of credit, use the next.
 
 This is the "circuit" in one place, so no other module needs to know that two
 providers exist.
@@ -18,10 +19,10 @@ M = TypeVar("M", bound=BaseModel)
 
 
 class FallbackLLM:
-    def __init__(self, primary: LLM | None, fallback: LLM | None) -> None:
-        self.providers = [p for p in (primary, fallback) if p is not None]
+    def __init__(self, *providers: LLM | None) -> None:
+        self.providers = [p for p in providers if p is not None]
         if not self.providers:
-            raise LLMUnavailableError("no LLM provider configured: set GEMINI_API_KEY and/or OPENAI_API_KEY")
+            raise LLMUnavailableError("no LLM provider configured: set ANTHROPIC_API_KEY, GEMINI_API_KEY and/or OPENAI_API_KEY")
 
     @property
     def model_name(self) -> str:
@@ -64,4 +65,10 @@ class FallbackLLM:
         raise LLMUnavailableError(f"streaming failed on all providers: {last_error}") from last_error
 
     def read_media(self, data: bytes, mime_type: str, instruction: str) -> LLMText:
-        return self.providers[0].read_media(data, mime_type, instruction)
+        """OCR/transcription on the first provider that supports it (only Gemini today)."""
+        for provider in self.providers:
+            try:
+                return provider.read_media(data, mime_type, instruction)
+            except NotImplementedError:
+                continue
+        raise NotImplementedError("no configured provider supports OCR/transcription")

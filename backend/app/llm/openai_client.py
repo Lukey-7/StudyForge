@@ -1,6 +1,7 @@
-"""Optional OpenAI text client, used ONLY as a fallback when Gemini fails.
+"""Optional OpenAI client: a text fallback when Gemini fails, and the embedder when
+EMBEDDING_PROVIDER=openai.
 
-Embeddings are never sent to OpenAI: mixing vectors from two different embedding
+Embeddings never fall back between providers: mixing vectors from two different embedding
 models in one index would make similarity scores meaningless.
 """
 
@@ -12,6 +13,7 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.llm.base import LLMJson, LLMText
+from app.llm.gemini import l2_normalize
 from app.llm.json_output import generate_validated, schema_hint
 from app.llm.rate_limit import with_retries
 
@@ -63,4 +65,37 @@ class OpenAIClient:
                 yield chunk.choices[0].delta.content
 
     def read_media(self, data: bytes, mime_type: str, instruction: str) -> LLMText:
-        raise NotImplementedError("OCR/transcription is Gemini-only in StudyForge")
+        """Audio transcription only; images go to Claude or Gemini."""
+        if not mime_type.startswith("audio/"):
+            raise NotImplementedError(f"OpenAI OCR is not implemented for {mime_type}")
+        extension = mime_type.split("/")[-1].replace("mpeg", "mp3").replace("x-", "")
+
+        def call() -> str:
+            transcript = self.client.audio.transcriptions.create(
+                model=self.settings.openai_transcription_model, file=(f"audio.{extension}", data, mime_type)
+            )
+            return transcript.text
+
+        return LLMText(with_retries(call, is_retryable=is_retryable, max_attempts=3), self.settings.openai_transcription_model)
+
+    # ------------------------------------------------------------- Embedder
+    @property
+    def active_model(self) -> str:
+        return self.settings.openai_embedding_model
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        def call() -> list[list[float]]:
+            response = self.client.embeddings.create(model=self.active_model, input=texts, dimensions=self.settings.embedding_dim)
+            return [l2_normalize(list(item.embedding)) for item in response.data]
+
+        return with_retries(call, is_retryable=is_retryable, max_attempts=3)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        size = self.settings.embed_batch_size
+        for start in range(0, len(texts), size):
+            vectors.extend(self._embed(texts[start : start + size]))
+        return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([text])[0]

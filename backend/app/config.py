@@ -53,6 +53,19 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     llm_fallback_to_openai: bool = True
+    # --- Optional Anthropic (Claude) ----------------------------------------
+    # LLM_PRIMARY=anthropic asks Claude first for text, JSON and chat, then the other
+    # configured providers in order (Gemini, then OpenAI).
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    llm_primary: Literal["gemini", "anthropic"] = "gemini"
+
+    # "openai" embeds with OpenAI instead of Gemini. Switching provider means re-ingesting:
+    # vectors from two embedding models in one index are not comparable.
+    embedding_provider: Literal["gemini", "openai"] = "gemini"
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_transcription_model: str = "gpt-4o-transcribe"
 
     # --- Chroma --------------------------------------------------------------
     # "embedded" = chromadb.PersistentClient writing to chroma_path (no server).

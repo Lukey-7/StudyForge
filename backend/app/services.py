@@ -62,10 +62,19 @@ def build_services(settings: Settings) -> Services:
         from app.llm.openai_client import OpenAIClient
 
         openai_client = OpenAIClient(settings)
-    if gemini or openai_client:
+    if settings.embedding_provider == "openai" and settings.openai_api_key:
+        from app.llm.openai_client import OpenAIClient
+
+        embedder = openai_client or OpenAIClient(settings)
+    anthropic_client = None
+    if settings.anthropic_api_key and settings.llm_primary == "anthropic":
+        from app.llm.anthropic_client import AnthropicClient
+
+        anthropic_client = AnthropicClient(settings)
+    if gemini or openai_client or anthropic_client:
         from app.llm.router import FallbackLLM
 
-        llm = FallbackLLM(gemini, openai_client)
+        llm = FallbackLLM(anthropic_client, gemini, openai_client)
     if embedder is None:
         logger.warning("GEMINI_API_KEY missing: ingestion, search and generation are disabled")
 

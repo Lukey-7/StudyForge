@@ -16,7 +16,8 @@ def health(services: Services = Depends(get_services)) -> dict:
         "db_backend": cfg.db_backend,
         "auth_mode": cfg.auth_mode,
         "chroma_mode": cfg.chroma_mode,
-        "llm_model": cfg.llm_model if services.llm else None,
+        # The model asked first (Claude, Gemini or OpenAI, depending on which keys are set).
+        "llm_model": services.llm.model_name if services.llm else None,
         "openai_fallback": bool(cfg.openai_api_key and cfg.llm_fallback_to_openai),
         # The embedding model that ACTUALLY ran (after any automatic fallback).
         "embedding_model": services.embedder.active_model if services.embedder else None,
